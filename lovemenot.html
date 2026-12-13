@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Loves me, loves me not</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #060918;
+      margin: 0;
+      padding: 0;
+      overflow-x: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Enforce crisp nearest-neighbor pixel scaling across all browsers */
+    canvas#scene {
+      image-rendering: -moz-crisp-edges;
+      image-rendering: -webkit-crisp-edges;
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      display: block;
+    }
+
+    /* Subtle classic window shadow and crisp border */
+    .retro-window {
+      box-shadow:
+        0 25px 60px -12px rgba(0, 0, 0, 0.85),
+        0 0 0 1px rgba(168, 196, 232, 0.35);
+    }
+  </style>
+</head>
+<body class="min-h-screen w-full flex flex-col items-center justify-center p-4 bg-[#060918] text-slate-300">
+
+  <!-- Classic Desktop Window Frame -->
+  <main class="retro-window rounded-lg overflow-hidden bg-[#b9cde6] border border-[#9db6d6] w-full max-w-[562px] transition-transform duration-300">
+    
+    <!-- Window Title Bar (matches classic Python/Tkinter aesthetic) -->
+    <header class="h-8 px-2.5 bg-gradient-to-b from-[#d5e3f5] to-[#b5cae4] border-b border-[#8da6c7] flex items-center justify-between select-none">
+      <div class="flex items-center gap-2 min-w-0">
+        <!-- Tiny Pixel Feather / Daisy Icon -->
+        <svg class="w-4 h-4 shrink-0" viewBox="0 0 16 16" shape-rendering="crispEdges" aria-hidden="true">
+          <rect x="7" y="1" width="2" height="4" fill="#ffffff" />
+          <rect x="7" y="11" width="2" height="4" fill="#ffffff" />
+          <rect x="1" y="7" width="4" height="2" fill="#ffffff" />
+          <rect x="11" y="7" width="4" height="2" fill="#ffffff" />
+          <rect x="3" y="3" width="3" height="3" fill="#d6e8f8" />
+          <rect x="10" y="3" width="3" height="3" fill="#d6e8f8" />
+          <rect x="3" y="10" width="3" height="3" fill="#d6e8f8" />
+          <rect x="10" y="10" width="3" height="3" fill="#d6e8f8" />
+          <rect x="6" y="6" width="4" height="4" fill="#f0a224" />
+          <rect x="6" y="6" width="2" height="2" fill="#ffd659" />
+        </svg>
+        <span class="text-[12px] font-medium text-[#1b2838] tracking-tight truncate">
+          Loves me, loves me not
+        </span>
+      </div>
+
+      <!-- Classic Window Control Buttons -->
+      <div class="flex items-center gap-1 shrink-0" aria-hidden="true">
+        <span class="w-6 h-5 rounded-[3px] flex items-center justify-center text-[#2c3e55] text-[11px] hover:bg-white/40 transition-colors">
+          &#8211;
+        </span>
+        <span class="w-6 h-5 rounded-[3px] flex items-center justify-center text-[#2c3e55] text-[10px] hover:bg-white/40 transition-colors">
+          &#9633;
+        </span>
+        <span class="w-6 h-5 rounded-[3px] flex items-center justify-center text-[#2c3e55] text-[12px] hover:bg-[#e81123] hover:text-white transition-colors">
+          &#10005;
+        </span>
+      </div>
+    </header>
+
+    <!-- Pixel Art Canvas Container (140x180 logical resolution scaled 4x to 560x720) -->
+    <div class="relative w-full aspect-[140/180] bg-[#080c1f]">
+      <canvas
+        id="scene"
+        width="140"
+        height="180"
+        class="w-full h-full cursor-pointer"
+        aria-label="Loves me, loves me not pixel art daisy animation"
+      ></canvas>
+    </div>
+  </main>
+
+  <!-- Subtle Replay Hint Below Window -->
+  <p id="hint" class="mt-3.5 text-xs sm:text-[13px] text-slate-400/80 tracking-wide text-center transition-opacity duration-500">
+    Click or press Space to replay
+  </p>
+
+  <script>
+    (() => {
+      // Logical pixel-art resolution & simulation framerate
+      const W = 140;
+      const H = 180;
+      const FPS = 30;
+      const FRAME_DURATION = 1000 / FPS;
+
+      const canvas = document.getElementById('scene');
+      const ctx = canvas.getContext('2d', { alpha: false });
+      const hintEl = document.getElementById('hint');
+
+      // ImageData pixel buffer for authentic pixel-by-pixel rendering
+      const imgData = ctx.createImageData(W, H);
+      const pixels = imgData.data;
+
+      // 5x7 Pixel Font for "LOVES ME" / "LOVES ME NOT"
+      const FONT = {
+        L: ['10000', '10000', '10000', '10000', '10000', '10000', '11111'],
+        O: ['01110', '10001', '10001', '10001', '10001', '10001', '01110'],
+        V: ['10001', '10001', '10001', '10001', '10001', '01010', '00100'],
+        E: ['11111', '10000', '10000', '11110', '10000', '10000', '11111'],
+        S: ['01111', '10000', '10000', '01110', '00001', '00001', '11110'],
+        M: ['10001', '11011', '10101', '10001', '10001', '10001', '10001'],
+        N: ['10001', '11001', '10101', '10011', '10001', '10001', '10001'],
+        T: ['11111', '00100', '00100', '00100', '00100', '00100', '00100'],
+        ' ': ['000', '000', '000', '000', '000', '000', '000']
+      };
+
+      // 7x6 Pixel Heart Sprite ('1' = main pink, '2' = specular highlight)
+      const HEART_SPRITE = [
+        '0110110',
+        '1211111',
+        '1111111',
+        '0111110',
+        '0011100',
+        '0001000'
+      ];
+
+      // 4x4 Bayer Matrix for ordered pixel dithering
+      const BAYER = [
+        [0, 8, 2, 10],
+        [12, 4, 14, 6],
+        [3, 11, 1, 9],
+        [15, 7, 13, 5]
+      ];
+
+      // Color Helpers
+      function hexToRgb(hex) {
+        const clean = hex.replace('#', '');
+        return [
+          parseInt(clean.slice(0, 2), 16),
+          parseInt(clean.slice(2, 4), 16),
+          parseInt(clean.slice(4, 6), 16)
+        ];
+      }
+
+      function lerpRgb(c1, c2, t) {
+        const clamped = Math.max(0, Math.min(1, t));
+        return [
+          Math.round(c1[0] + (c2[0] - c1[0]) * clamped),
+          Math.round(c1[1] + (c2[1] - c1[1]) * clamped),
+          Math.round(c1[2] + (c2[2] - c1[2]) * clamped)
+        ];
+      }
+
+      function clampByte(v) {
+        return v < 0 ? 0 : v > 255 ? 255 : v | 0;
+      }
+
+      // Deterministic PRNG for consistent grass blade silhouette
+      function mulberry32(seed) {
+        let a = seed >>> 0;
+        return function () {
+          a |= 0;
+          a = (a + 0x6D2B79F5) | 0;
+          let t = Math.imul(a ^ (a >>> 15), 1 | a);
+          t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+          return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+        };
+      }
+
+      function randUniform(min, max) {
+        return min + Math.random() * (max - min);
+      }
+
+      function randInt(min, max) {
+        return Math.floor(Math.random() * (max - min + 1)) + min;
+      }
+
+      class DaisyApp {
+        constructor() {
+          this.cx = Math.floor(W / 2);
+          this.cy = Math.floor(H * 0.48);
+          this.frame = 0;
+
+          // Pre-render static background (night sky, dithered moon, hills, grass)
+          this.bgBuf = this.buildBackground();
+
+          // ~55 Twinkling stars across the upper sky
+          this.stars = [];
+          const moonX = Math.floor(W * 0.78);
+          const moonY = Math.floor(H * 0.22);
+          for (let i = 0; i < 55; i++) {
+            const sx = randInt(2, W - 3);
+            const sy = randInt(2, Math.floor(H * 0.68));
+            if (Math.hypot(sx - moonX, sy - moonY) < 16) continue;
+            this.stars.push({
+              x: sx,
+              y: sy,
+              phase: randUniform(0, Math.PI * 2),
+              isCross: Math.random() < 0.2
+            });
+          }
+
+          // 7 Softly drifting, blinking yellow-green fireflies
+          this.flies = [];
+          for (let i = 0; i < 7; i++) {
+            this.flies.push({
+              x: randUniform(10, W - 10),
+              y: randUniform(H * 0.60, H * 0.86),
+              vx: randUniform(-0.12, 0.12),
+              vy: randUniform(-0.08, 0.08),
+              phase: randUniform(0, Math.PI * 2)
+            });
+          }
+
+          this.resetFlower();
+        }
+
+        putPx(buf, x, y, rgb) {
+          const ix = Math.floor(x);
+          const iy = Math.floor(y);
+          if (ix >= 0 && ix < W && iy >= 0 && iy < H) {
+            const idx = (iy * W + ix) * 4;
+            buf[idx] = rgb[0];
+            buf[idx + 1] = rgb[1];
+            buf[idx + 2] = rgb[2];
+            buf[idx + 3] = 255;
+          }
+        }
+
+        buildBackground() {
+          const buf = new Uint8ClampedArray(W * H * 4);
+          const skyTop = hexToRgb('#070b1e');
+          const skyMid = hexToRgb('#142254');
+          const skyBot = hexToRgb('#264096');
+
+          // 1. Night sky gradient with 4x4 Bayer dithering
+          for (let y = 0; y < H; y++) {
+            const t = y / (H * 0.85);
+            const c = t < 0.5
+              ? lerpRgb(skyTop, skyMid, t * 1.4)
+              : lerpRgb(skyMid, skyBot, (t - 0.5) * 2.0);
+            for (let x = 0; x < W; x++) {
+              const bayer = (BAYER[y & 3][x & 3] - 7.5) * 0.6;
+              this.putPx(buf, x, y, [
+                clampByte(c[0] + bayer),
+                clampByte(c[1] + bayer),
+                clampByte(c[2] + bayer)
+              ]);
+            }
+          }
+
+          // 2. Moon with craters and dithered soft blue halo
+          const mx = Math.floor(W * 0.78);
+          const my = Math.floor(H * 0.22);
+          const mr = 9;
+          const moonMain = hexToRgb('#e9f0be');
+          const moonCrater = hexToRgb('#cfd99c');
+          const haloCol = hexToRgb('#6c88c4');
+
+          for (let y = my - 20; y <= my + 20; y++) {
+            for (let x = mx - 20; x <= mx + 20; x++) {
+              const d = Math.hypot(x - mx, y - my);
+              if (d <= mr) {
+                const inCrater =
+                  Math.hypot(x - (mx - 3), y - (my - 2)) < 2.2 ||
+                  Math.hypot(x - (mx + 3), y - (my + 2)) < 2.6;
+                this.putPx(buf, x, y, inCrater ? moonCrater : moonMain);
+              } else if (d <= mr + 10) {
+                const strength = 1.0 - (d - mr) / 10.0;
+                if (strength * 16 > BAYER[y & 3][x & 3]) {
+                  if (x >= 0 && x < W && y >= 0 && y < H) {
+                    const idx = (y * W + x) * 4;
+                    const orig = [buf[idx], buf[idx + 1], buf[idx + 2]];
+                    this.putPx(buf, x, y, lerpRgb(orig, haloCol, 0.35));
+                  }
+                }
+              }
+            }
+          }
+
+          // 3. Distant layered rolling hills
+          const hill1 = hexToRgb('#16265c');
+          const hill2 = hexToRgb('#0d1738');
+          for (let x = 0; x < W; x++) {
+            const h1 = Math.floor(H * 0.73 + Math.sin(x * 0.045) * 5 + Math.cos(x * 0.02) * 3);
+            const h2 = Math.floor(H * 0.79 + Math.sin(x * 0.06 + 1.8) * 6 + Math.cos(x * 0.03) * 2);
+            for (let y = h1; y < H; y++) this.putPx(buf, x, y, hill1);
+            for (let y = h2; y < H; y++) this.putPx(buf, x, y, hill2);
+          }
+
+          // 4. Dithered green grass ground
+          const grassTopY = H - 22;
+          const gLight = hexToRgb('#5ab846');
+          const gMid = hexToRgb('#2e7d2b');
+          const gDark = hexToRgb('#164219');
+          const gDeep = hexToRgb('#0c2910');
+
+          for (let y = grassTopY; y < H; y++) {
+            const t = (y - grassTopY) / 22.0;
+            for (let x = 0; x < W; x++) {
+              const bayer = BAYER[y & 3][x & 3] / 16.0;
+              let col;
+              if (t < 0.25) {
+                col = bayer > 0.65 ? gLight : gMid;
+              } else if (t < 0.65) {
+                col = bayer > 0.45 ? gMid : gDark;
+              } else {
+                col = bayer > 0.55 ? gDark : gDeep;
+              }
+              this.putPx(buf, x, y, col);
+            }
+          }
+
+          // 5. Jagged pixel grass blades along the top horizon edge
+          const rng = mulberry32(42);
+          for (let x = 0; x < W; x++) {
+            const bladeH = Math.floor(rng() * 6) + 1;
+            for (let dy = 0; dy < bladeH; dy++) {
+              const col = dy >= bladeH - 2 ? gLight : gMid;
+              this.putPx(buf, x, grassTopY - dy, col);
+            }
+          }
+
+          return buf;
+        }
+
+        resetFlower() {
+          // Always 11 petals (odd number) so the final petal always lands on "LOVES ME"
+          const numPetals = 11;
+          this.petals = [];
+          for (let i = 0; i < numPetals; i++) {
+            const angle = -Math.PI / 2 + (2 * Math.PI * i) / numPetals + randUniform(-0.045, 0.045);
+            // Side and lower petals gently arch downward under their own weight
+            const horizontalness = Math.cos(angle);
+            const droop = horizontalness * randUniform(1.5, 2.5) + randUniform(-0.35, 0.35);
+            this.petals.push({
+              a: angle,
+              state: 'attached',
+              x: this.cx,
+              y: this.cy,
+              vx: 0,
+              vy: 0,
+              rot: angle,
+              vrot: 0,
+              len: randUniform(26.5, 29.0),
+              neckW: randUniform(1.2, 1.4),
+              w: randUniform(5.5, 6.1),
+              bend: droop,
+              landY: randUniform(H - 17, H - 5),
+              phase: randUniform(0, Math.PI * 2)
+            });
+          }
+
+          // Shuffle pluck order
+          this.pluckOrder = Array.from({ length: numPetals }, (_, i) => i);
+          for (let i = this.pluckOrder.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [this.pluckOrder[i], this.pluckOrder[j]] = [this.pluckOrder[j], this.pluckOrder[i]];
+          }
+          this.pluckIdx = 0;
+
+          this.text = '';
+          this.textLoves = false;
+          this.textAge = 0;
+          this.phase = 'plucked_wait';
+          this.timer = 20;
+          this.hearts = [];
+          hintEl.classList.remove('text-pink-300');
+        }
+
+        onReplayTrigger() {
+          if (this.phase === 'end') {
+            this.resetFlower();
+          }
+        }
+
+        drawStemAndLeaves(buf, sway) {
+          const stemDark = hexToRgb('#195220');
+          const stemMid = hexToRgb('#2f8a36');
+          const stemHi = hexToRgb('#5bc255');
+
+          const baseY = H - 18;
+          for (let y = this.cy + 4; y <= baseY; y++) {
+            const t = (baseY - y) / Math.max(1, baseY - this.cy);
+            const sx = this.cx + Math.sin(t * 2.2) * 2.0 + sway * Math.pow(t, 1.5);
+            this.putPx(buf, sx - 1, y, stemDark);
+            this.putPx(buf, sx, y, stemMid);
+            this.putPx(buf, sx + 1, y, stemHi);
+          }
+
+          // Left and right pixel-art leaves
+          this.drawLeaf(buf, this.cx + sway * 0.35 - 1, H - 46, -2.55, 18, 4.2);
+          this.drawLeaf(buf, this.cx + sway * 0.2 + 1, H - 35, -0.55, 17, 4.0);
+        }
+
+        drawLeaf(buf, ox, oy, angle, length, width) {
+          const cHi = hexToRgb('#68cc54');
+          const cMid = hexToRgb('#358f36');
+          const cDark = hexToRgb('#1b5722');
+          const ca = Math.cos(angle);
+          const sa = Math.sin(angle);
+          const steps = Math.floor(length * 2);
+
+          for (let i = 0; i < steps; i++) {
+            const u = i / steps;
+            const w = Math.sin(u * Math.PI) * width;
+            const iw = Math.floor(w) + 1;
+            for (let v = -iw; v <= iw; v++) {
+              if (Math.abs(v) <= w) {
+                const px = ox + ca * (u * length) - sa * v;
+                const py = oy + sa * (u * length) + ca * v;
+                let col;
+                if (Math.abs(v) < 0.7) {
+                  col = cHi;
+                } else if (v < 0) {
+                  col = cMid;
+                } else {
+                  col = cDark;
+                }
+                this.putPx(buf, px, py, col);
+              }
+            }
+          }
+        }
+
+        drawPetal(buf, ox, oy, angle, length, neckW, maxW, bend = 0, fold = 1.0) {
+          const cWhite = hexToRgb('#ffffff');
+          const cIce = hexToRgb('#dce9fa');
+          const cPeriwinkle = hexToRgb('#9eb5e0');
+          const cSlate = hexToRgb('#7893c7');
+
+          const ca = Math.cos(angle);
+          const sa = Math.sin(angle);
+
+          // Semicircular tip radius ensures a smooth blunt rounded tip (never pointy)
+          const rTip = Math.min(maxW, length * 0.36);
+          const sTip = length - rTip;
+
+          // Screen-space light direction vector (upper-left / top moonlight)
+          const lightX = -0.35;
+          const lightY = -0.94;
+          // Perpendicular across-petal unit vector in screen space
+          const perpX = -sa;
+          const perpY = ca;
+          const lightDotPerp = perpX * lightX + perpY * lightY;
+
+          // Bounding box in integer screen coordinates for clean 4x4 Bayer alignment
+          const pad = Math.ceil(length + maxW + Math.abs(bend) + 3);
+          const minX = Math.max(0, Math.floor(ox - pad));
+          const maxX = Math.min(W - 1, Math.ceil(ox + pad));
+          const minY = Math.max(0, Math.floor(oy - pad));
+          const maxY = Math.min(H - 1, Math.ceil(oy + pad));
+
+          for (let py = minY; py <= maxY; py++) {
+            const dy = py - oy;
+            for (let px = minX; px <= maxX; px++) {
+              const dx = px - ox;
+
+              // Project pixel onto petal axis (s) and lateral axis (vRaw)
+              const s = dx * ca + dy * sa;
+              if (s < 0 || s > length) continue;
+
+              const uNorm = s / length;
+              const vRaw = -dx * sa + dy * ca;
+              // Apply subtle botanical curvature along the petal blade
+              const v = vRaw - bend * uNorm * uNorm;
+
+              // Spatulate / obovate silhouette: narrow neck widening to blunt semicircular cap
+              let halfW;
+              if (s <= sTip) {
+                const t = sTip > 0 ? s / sTip : 1;
+                halfW = neckW + (rTip - neckW) * Math.pow(t, 0.88);
+              } else {
+                const capDx = s - sTip;
+                halfW = Math.sqrt(Math.max(0, rTip * rTip - capDx * capDx));
+              }
+              halfW *= fold;
+
+              const absV = Math.abs(v);
+              if (absV > halfW) continue;
+
+              // Signed distance inside the petal silhouette boundary
+              const sideDist = halfW - absV;
+              const tipDist = length - s;
+              const rimDist = Math.min(sideDist, tipDist * 0.85);
+
+              // Lateral illumination: positive on lit upper side, negative on shaded underside
+              const normV = halfW > 0.05 ? v / halfW : 0;
+              const litSide = normV * lightDotPerp;
+
+              // Base shading factor (0 = pure white highlight, 1 = deep periwinkle/slate shadow)
+              let shade = 0.34 - litSide * 0.30;
+
+              // Ambient occlusion where narrow petal neck tucks behind the golden disk
+              if (s < 6.5) {
+                shade += (1 - s / 6.5) * 0.44;
+              }
+
+              // Subtle central vein crease along the inner blade
+              if (absV < 0.85 && uNorm > 0.14 && uNorm < 0.68) {
+                shade += 0.11;
+              }
+
+              // Crisp shaded underside rim and softer lit upper edge
+              if (rimDist < 1.15) {
+                shade += litSide < 0.1 ? 0.34 : 0.08;
+              } else if (rimDist < 2.0 && litSide < -0.2) {
+                shade += 0.16;
+              }
+
+              // Ordered 4x4 Bayer matrix dithering locked to screen pixel grid
+              const bayerThreshold = (BAYER[py & 3][px & 3] + 0.5) / 16.0;
+              const dithered = shade + (bayerThreshold - 0.5) * 0.24;
+
+              let col;
+              if (dithered < 0.26) {
+                col = cWhite;
+              } else if (dithered < 0.54) {
+                col = cIce;
+              } else if (dithered < 0.78) {
+                col = cPeriwinkle;
+              } else {
+                col = cSlate;
+              }
+
+              this.putPx(buf, px, py, col);
+            }
+          }
+        }
+
+        drawStub(buf, cx, cy, angle) {
+          // Small pixel-art calyx / petal-base bump peeking around the golden center rim
+          const cRim = hexToRgb('#2b3a66');
+          const cBase = hexToRgb('#9eb5e0');
+          const cTip = hexToRgb('#dce9fa');
+          const ca = Math.cos(angle);
+          const sa = Math.sin(angle);
+          const pa = -sa;
+          const pb = ca;
+
+          for (let r = 7.5; r <= 10.5; r += 0.5) {
+            const halfW = r < 9.5 ? 1.2 : 0.7;
+            for (let w = -1.5; w <= 1.5; w += 0.5) {
+              if (Math.abs(w) <= halfW) {
+                const px = cx + ca * r + pa * w;
+                const py = cy + sa * r + pb * w;
+                const isEdge = Math.abs(w) > halfW - 0.55 || r >= 10.0;
+                const col = isEdge ? cRim : (r > 8.8 ? cTip : cBase);
+                this.putPx(buf, px, py, col);
+              }
+            }
+          }
+        }
+
+        drawCenter(buf, cx, cy) {
+          const r = 8.5;
+          const cOut = hexToRgb('#4a2608');
+          const cHi = hexToRgb('#ffd659');
+          const cMid = hexToRgb('#f0a224');
+          const cSh = hexToRgb('#bf6b11');
+          const cDot = hexToRgb('#9c4e08');
+
+          for (let dy = -10; dy <= 10; dy++) {
+            for (let dx = -10; dx <= 10; dx++) {
+              const d = Math.hypot(dx, dy);
+              if (d <= r + 0.8) {
+                let col;
+                if (d >= r - 0.6) {
+                  col = cOut;
+                } else if (dx + dy < -3) {
+                  col = cHi;
+                } else if (dx + dy > 3) {
+                  col = cSh;
+                } else {
+                  col = cMid;
+                }
+                if (d < r - 1.5 && dx % 3 === 0 && dy % 3 === 0) {
+                  col = cDot;
+                }
+                this.putPx(buf, cx + dx, cy + dy, col);
+              }
+            }
+          }
+        }
+
+        drawHeart(buf, x, y, colorHex) {
+          const cMain = hexToRgb(colorHex);
+          const cHi = hexToRgb('#ffb3cb');
+          for (let rowI = 0; rowI < HEART_SPRITE.length; rowI++) {
+            const row = HEART_SPRITE[rowI];
+            for (let colI = 0; colI < row.length; colI++) {
+              const ch = row[colI];
+              if (ch === '1') {
+                this.putPx(buf, x + colI - 3, y + rowI - 3, cMain);
+              } else if (ch === '2') {
+                this.putPx(buf, x + colI - 3, y + rowI - 3, cHi);
+              }
+            }
+          }
+        }
+
+        drawText(buf, text, y, colorHex, shadowHex = '#080c24') {
+          if (!text) return;
+          const scale = 2;
+          const charGap = 2;
+          let totalW = 0;
+          for (const ch of text) {
+            if (FONT[ch]) totalW += FONT[ch][0].length * scale + charGap;
+          }
+          totalW -= charGap;
+          let curX = Math.floor((W - totalW) / 2);
+
+          const col = hexToRgb(colorHex);
+          const sh = hexToRgb(shadowHex);
+
+          for (const ch of text) {
+            const glyph = FONT[ch];
+            if (!glyph) continue;
+            for (let gy = 0; gy < glyph.length; gy++) {
+              const row = glyph[gy];
+              for (let gx = 0; gx < row.length; gx++) {
+                if (row[gx] === '1') {
+                  for (let sy = 0; sy < scale; sy++) {
+                    for (let sx = 0; sx < scale; sx++) {
+                      const px = curX + gx * scale + sx;
+                      const py = y + gy * scale + sy;
+                      this.putPx(buf, px + 1, py + 1, sh);
+                      this.putPx(buf, px, py, col);
+                    }
+                  }
+                }
+              }
+            }
+            curX += glyph[0].length * scale + charGap;
+          }
+        }
+
+        update() {
+          this.frame += 1;
+          this.textAge += 1;
+
+          // Petal plucking state machine
+          if (this.phase !== 'end') {
+            this.timer -= 1;
+            if (this.timer <= 0) {
+              if (this.pluckIdx < this.pluckOrder.length) {
+                const p = this.petals[this.pluckOrder[this.pluckIdx]];
+                p.state = 'falling';
+                p.x = this.cx + Math.cos(p.a) * 8.5;
+                p.y = this.cy + Math.sin(p.a) * 8.5;
+                p.vx = Math.cos(p.a) * 0.65 + randUniform(-0.28, 0.28);
+                p.vy = Math.sin(p.a) * 0.35 - 0.55;
+                p.vrot = randUniform(-0.065, 0.065);
+
+                this.pluckIdx += 1;
+                // Odd plucks -> LOVES ME, Even plucks -> LOVES ME NOT
+                this.textLoves = this.pluckIdx % 2 === 1;
+                this.text = this.textLoves ? 'LOVES ME' : 'LOVES ME NOT';
+                this.textAge = 0;
+
+                if (this.pluckIdx === this.pluckOrder.length) {
+                  this.phase = 'end';
+                  this.timer = 0;
+                  hintEl.classList.add('text-pink-300');
+                } else {
+                  this.timer = 22; // ~0.73s between plucks at 30 FPS
+                }
+              }
+            }
+          } else {
+            this.timer += 1;
+            // Continuously spawn floating pixel hearts from flower center
+            if (this.frame % 6 === 0) {
+              this.hearts.push({
+                x: this.cx + randUniform(-10, 10),
+                y: this.cy - 6,
+                vx: randUniform(-0.25, 0.25),
+                vy: randUniform(-0.75, -0.45),
+                phase: randUniform(0, Math.PI * 2)
+              });
+            }
+          }
+
+          // Update falling petals
+          for (const p of this.petals) {
+            if (p.state === 'falling') {
+              p.vy += 0.045;
+              p.x += p.vx + Math.sin(this.frame * 0.12 + p.phase) * 0.35;
+              p.y += p.vy;
+              p.rot += p.vrot;
+              if (p.y >= p.landY) {
+                p.y = p.landY;
+                p.state = 'landed';
+                const choices = [0.05, -0.05, Math.PI - 0.05];
+                p.rot = choices[Math.floor(Math.random() * choices.length)];
+              }
+            }
+          }
+
+          // Update drifting fireflies
+          for (const f of this.flies) {
+            f.x += f.vx + Math.sin(this.frame * 0.03 + f.phase) * 0.12;
+            f.y += f.vy + Math.cos(this.frame * 0.04 + f.phase) * 0.08;
+            if (f.x < 4 || f.x > W - 4) f.vx *= -1;
+            if (f.y < H * 0.55 || f.y > H * 0.88) f.vy *= -1;
+          }
+
+          // Update floating hearts
+          for (const h of this.hearts) {
+            h.x += h.vx + Math.sin(this.frame * 0.1 + h.phase) * 0.2;
+            h.y += h.vy;
+          }
+          this.hearts = this.hearts.filter((h) => h.y > 28);
+        }
+
+        render() {
+          pixels.set(this.bgBuf);
+          const sway = Math.sin(this.frame * 0.04) * 1.8;
+          const fcx = this.cx + sway;
+          const fcy = this.cy;
+
+          // 1. Twinkling stars across the night sky
+          const starBright = hexToRgb('#ffffff');
+          const starDim = hexToRgb('#8ea6db');
+          const starGlow = hexToRgb('#6d87c4');
+          for (const s of this.stars) {
+            const twinkle = (Math.sin(this.frame * 0.07 + s.phase) + 1) * 0.5;
+            if (twinkle > 0.25) {
+              this.putPx(pixels, s.x, s.y, twinkle > 0.75 ? starBright : starDim);
+              if (s.isCross && twinkle > 0.7) {
+                this.putPx(pixels, s.x - 1, s.y, starGlow);
+                this.putPx(pixels, s.x + 1, s.y, starGlow);
+                this.putPx(pixels, s.x, s.y - 1, starGlow);
+                this.putPx(pixels, s.x, s.y + 1, starGlow);
+              }
+            }
+          }
+
+          // 2. Curved swaying stem and leaves
+          this.drawStemAndLeaves(pixels, sway);
+
+          // 3. Landed petals resting horizontally in the grass
+          for (const p of this.petals) {
+            if (p.state === 'landed') {
+              this.drawPetal(
+                pixels,
+                p.x,
+                p.y,
+                p.rot,
+                p.len * 0.72,
+                p.neckW * 0.85,
+                p.w * 0.85,
+                0.4,
+                0.56
+              );
+            }
+          }
+
+          // 4. Attached spatulate oxeye daisy petals radiating from behind the center disk
+          for (const p of this.petals) {
+            if (p.state === 'attached') {
+              const pAngle = p.a + sway * 0.015;
+              const rootX = fcx + Math.cos(pAngle) * 7.2;
+              const rootY = fcy + Math.sin(pAngle) * 7.2;
+              this.drawPetal(
+                pixels,
+                rootX,
+                rootY,
+                pAngle,
+                p.len,
+                p.neckW,
+                p.w,
+                p.bend + sway * 0.25,
+                1.0
+              );
+            }
+          }
+
+          // 5. Small pixel calyx/base bumps left behind by plucked petals
+          for (const p of this.petals) {
+            if (p.state !== 'attached') {
+              this.drawStub(pixels, fcx, fcy, p.a + sway * 0.015);
+            }
+          }
+
+          // 6. Falling petals tumbling with 3D width foreshortening
+          for (const p of this.petals) {
+            if (p.state === 'falling') {
+              const tumbleFold = 0.46 + 0.54 * Math.abs(Math.cos(this.frame * 0.14 + p.phase));
+              this.drawPetal(
+                pixels,
+                p.x,
+                p.y,
+                p.rot,
+                p.len * 0.86,
+                p.neckW * 0.85,
+                p.w * 0.88,
+                p.bend * 0.55,
+                tumbleFold
+              );
+            }
+          }
+
+          // 7. Golden-orange seed-textured flower center
+          this.drawCenter(pixels, fcx, fcy);
+
+          // 8. Blinking fireflies
+          const flyCore = hexToRgb('#f3ffaa');
+          const flyGlow = hexToRgb('#a9bf45');
+          for (const f of this.flies) {
+            const blink = (Math.sin(this.frame * 0.06 + f.phase) + 1) / 2;
+            if (blink > 0.55) {
+              this.putPx(pixels, f.x, f.y, flyCore);
+              if (blink > 0.8) {
+                this.putPx(pixels, f.x - 1, f.y, flyGlow);
+                this.putPx(pixels, f.x + 1, f.y, flyGlow);
+                this.putPx(pixels, f.x, f.y - 1, flyGlow);
+                this.putPx(pixels, f.x, f.y + 1, flyGlow);
+              }
+            }
+          }
+
+          // 9. Floating pixel hearts during the finale
+          for (const h of this.hearts) {
+            this.drawHeart(pixels, h.x, h.y, '#ff5c8a');
+          }
+
+          // 10. Top 5x7 pixel-art verdict text
+          if (this.text) {
+            let color;
+            if (this.textAge < 4) {
+              color = '#ffffff';
+            } else if (this.phase === 'end') {
+              color = Math.floor(this.timer / 10) % 2 === 0 ? '#ff8fc0' : '#ffd004';
+            } else {
+              color = this.textLoves ? '#ff8fc0' : '#a9bcff';
+            }
+            this.drawText(pixels, this.text, 10, color);
+          }
+
+          ctx.putImageData(imgData, 0, 0);
+        }
+      }
+
+      const app = new DaisyApp();
+
+      // Replay handlers (click/tap on canvas or Space key after finale)
+      canvas.addEventListener('click', () => app.onReplayTrigger());
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' || e.key === ' ') {
+          e.preventDefault();
+          app.onReplayTrigger();
+        }
+      });
+
+      // Fixed-timestep 30 FPS animation loop
+      let lastTime = performance.now();
+      let accumulator = 0;
+
+      function tick(now) {
+        const dt = Math.min(now - lastTime, 100);
+        lastTime = now;
+        accumulator += dt;
+
+        while (accumulator >= FRAME_DURATION) {
+          app.update();
+          accumulator -= FRAME_DURATION;
+        }
+
+        app.render();
+        requestAnimationFrame(tick);
+      }
+
+      app.render();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
