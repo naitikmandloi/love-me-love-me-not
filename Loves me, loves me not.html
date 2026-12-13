@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Loves me, loves me not</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html,body{height:100%;margin:0;background:radial-gradient(circle at 50% 30%,#2d2165 0%,#14103a 55%,#07061a 100%)}
+body{display:flex;align-items:center;justify-content:center;font-family:Arial,sans-serif}
+.stage{width:min(92vw,60vh,528px)}
+canvas{display:block;width:100%;aspect-ratio:176/216;border-radius:10px;image-rendering:pixelated;box-shadow:0 0 70px rgba(255,130,200,.22),0 0 0 1px rgba(255,255,255,.08),0 24px 50px rgba(0,0,0,.5)}
+.controls{display:flex;justify-content:space-between;margin-top:14px}
+.controls button{font:bold 15px Arial,sans-serif;letter-spacing:1px;padding:11px 26px;border:none;border-radius:999px;cursor:pointer;color:#2a1040;background:linear-gradient(135deg,#ffb3dc 0%,#ff82c8 50%,#c9a7ff 100%);box-shadow:0 6px 18px rgba(255,130,200,.4),inset 0 1px 0 rgba(255,255,255,.5);transition:transform .15s ease,box-shadow .15s ease}
+.controls button:hover{transform:translateY(-2px);box-shadow:0 10px 24px rgba(255,130,200,.55),inset 0 1px 0 rgba(255,255,255,.5)}
+</style></head><body>
+<div class="stage"><canvas id="c" width="528" height="648"></canvas>
+<div class="controls"><button id="restart">Restart</button><button id="start">Start</button></div></div>
+<script>
+const GW=176,GH=216,CX=89,CY=97,N=9,PL=43,PW=14,RC=10,PE=28,FIRST=22,END_D=44;
+const ORDER=[0,3,6,1,4,7,2,5,8],FINAL="YAYAYAYAYA NAITIK LOVES ME";
+const H=h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16));
+const mix=(a,b,t)=>a.map((v,i)=>v+(b[i]-v)*t);
+const rng=a=>()=>{a=a+1831565813|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const BY=[0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5].map(v=>(v+.5)/16);
+const bayer=(x,y)=>BY[(y&3)*4+(x&3)];
+const ang=i=>-Math.PI/2+i*2*Math.PI/N;
+const sx=(y,hx)=>hx+6*Math.pow(Math.max(0,(y-CY)/(191-CY)),1.5);
+const K={pe:H('#aebfe0'),pa:H('#e9f0f2'),pb:H('#dae6ee'),ps:H('#bccfe8'),dk:H('#16275a'),
+co:H('#6b3f12'),c1:H('#d9922a'),c2:H('#eaaf47'),c3:H('#b9741c'),c4:H('#f4cf70'),
+sl:H('#5bbf55'),sm:H('#3a9a3d'),sd:H('#23702c'),ld:H('#1c5a2a'),lm:H('#3d9a3e'),ll:H('#58b456'),lv:H('#7fd070'),
+wh:H('#ffffff'),whs:H('#8d95c8'),pk:H('#ff8fc0'),pks:H('#a8457c'),pk2:H('#ffd2e6'),pks2:H('#c86a98'),bl:H('#a9bcff'),bls:H('#4b5db0'),
+hc:[H('#ff5c8a'),H('#ff7fa6'),H('#ff9bbf')],hl:H('#ffd0de'),st:H('#cfe0ff'),st2:H('#7f9ee8'),ff:H('#f3ff8a'),ff2:H('#a9bf45')};
+const off=document.createElement('canvas');off.width=GW;off.height=GH;
+const octx=off.getContext('2d'),img=octx.createImageData(GW,GH),F=img.data;
+const BG=new Uint8ClampedArray(GW*GH*4);
+function put(b,x,y,c,a=1){x=Math.round(x);y=Math.round(y);if(x<0||y<0||x>=GW||y>=GH)return;const i=(y*GW+x)*4;
+if(a>=1){b[i]=c[0];b[i+1]=c[1];b[i+2]=c[2]}else{b[i]+=(c[0]-b[i])*a;b[i+1]+=(c[1]-b[i+1])*a;b[i+2]+=(c[2]-b[i+2])*a}b[i+3]=255}
+const SK=[[0,'#04071a'],[20,'#080f34'],[40,'#0b1b55'],[76,'#0e2368'],[108,'#142b78'],[130,'#1d3487'],[144,'#2a409c'],[154,'#6a56b0']].map(([y,c])=>[y,H(c)]);
+function skyAt(y){for(let i=0;i<SK.length-1;i++){const[a,ca]=SK[i],[b,cb]=SK[i+1];if(y<=b)return mix(ca,cb,(y-a)/(b-a))}return SK[SK.length-1][1]}
+const SKP=Array.from({length:16},(_,i)=>skyAt(i*154/15));
+function hy(p,x){for(let i=0;i<p.length-1;i++){const[x0,y0]=p[i],[x1,y1]=p[i+1];if(x>=x0&&x<=x1){const s=(1-Math.cos((x-x0)/(x1-x0)*Math.PI))/2;return y0+(y1-y0)*s}}return p[p.length-1][1]}
+function buildBG(){
+const r=rng(7);
+for(let y=0;y<=154;y++)for(let x=0;x<GW;x++){const g=Math.min(14.999,y/154*15),i=g|0;put(BG,x,y,SKP[g-i>bayer(x,y)?i+1:i])}
+const MX=147,MY=38,mp=Math.pow(9.6,2.5);
+for(let y=MY-26;y<=MY+26;y++)for(let x=MX-26;x<=MX+26;x++){
+if(x<0||x>=GW||y<0||y>150)continue;
+const dx=x-MX,dy=y-MY,d=Math.hypot(dx,dy);
+if(Math.pow(Math.abs(dx),2.5)+Math.pow(Math.abs(dy),2.5)<=mp){
+let c=H('#eee6a4');if(dx+dy<-4)c=H('#f6f0c6');else if(dx+dy>9)c=H('#d9cf90');
+if((dx==3&&dy==0)||(dx==4&&dy==1)||(dx==-3&&dy==3)||(dx==1&&dy==5)||(dx==2&&dy==-2))c=H('#d6cc8c');
+put(BG,x,y,c)}
+else if(d<25){const p=Math.pow(1-(d-9)/16,2)*.6;if(p>bayer(x,y))put(BG,x,y,mix(skyAt(y),H('#8aa6ea'),.55))}}
+const FAR=[[0,153],[22,150.5],[48,148.5],[68,147],[92,149.5],[120,151.5],[150,151],[176,153]];
+const NEAR=[[0,162],[18,163],[40,167],[62,169],[84,166],[104,159],[120,155.5],[142,158],[160,162],[176,170]];
+const fc=['#1f2f8c','#1a2a80','#14226c','#0f1c5e'].map(H),nc=['#101f68','#0b1850','#071039','#040a26','#030818'].map(H);
+for(let x=0;x<GW;x++){const fy=hy(FAR,x),ny=hy(NEAR,x);
+for(let y=Math.round(fy);y<GH;y++){const g=Math.min(2.999,(y-fy)/16*3),i=g|0;put(BG,x,y,fc[g-i>bayer(x,y)?i+1:i])}
+for(let y=Math.round(ny);y<GH;y++){const g=Math.min(3.999,(y-ny)/(190-ny)*4),i=g|0;put(BG,x,y,nc[g-i>bayer(x,y)?i+1:i])}}
+const gb=['#1c5a2a','#2f7f36','#46a047','#62bb55'].map(H);
+for(let x=0;x<GW;x++)if(r()<.8){const h=1+Math.floor(Math.pow(r(),1.6)*7);for(let k=0;k<=h;k++)put(BG,x,190-k,gb[Math.min(3,Math.floor(k/h*3.2))])}
+const gr=['#4aa046','#3a8a3c','#2b6c32','#1c4c26','#10301a'].map(H);
+for(let y=190;y<GH;y++)for(let x=0;x<GW;x++){const g=Math.min(3.999,(y-190)/26*4),i=g|0;put(BG,x,y,gr[(g-i+r()*.25)>bayer(x,y)?i+1:i])}}
+buildBG();
+const r2=rng(99);
+const STARS=Array.from({length:75},()=>({x:r2()*GW|0,y:r2()*140|0,ph:r2()*6,sp:.03+r2()*.08,mn:.25+r2()*.4,c:r2()<.2?H('#ffeec0'):K.st}));
+const SPK=[[153,25],[28,60],[128,102],[16,88],[60,28],[110,66]].map(([x,y],i)=>({x,y,ph:i*1.7}));
+const FLY=Array.from({length:6},()=>({x:10+r2()*156,y:100+r2()*70,ph:r2()*6}));
+const D4=[[1,0],[-1,0],[0,1],[0,-1]];
+function extras(b,t){
+for(const s of STARS)put(b,s.x,s.y,s.c,s.mn+(1-s.mn)*(.5+.5*Math.sin(t*s.sp+s.ph)));
+for(const s of SPK){const v=Math.sin(t*.07+s.ph);if(v>.2){const a=Math.min(1,(v-.2)*2);put(b,s.x,s.y,K.st,a);for(const[dx,dy]of D4)put(b,s.x+dx,s.y+dy,K.st2,a*.8)}}
+for(const f of FLY){const bl=(Math.sin(t*.06+f.ph)+1)/2,x=f.x+Math.sin(t*.01+f.ph)*6,y=f.y+Math.cos(t*.013+f.ph)*4;
+if(bl>.55)put(b,x,y,K.ff);if(bl>.8)for(const[dx,dy]of D4)put(b,x+dx,y+dy,K.ff2)}}
+function petal(b,bx,by,a,len,wid,dn){
+const ux=Math.cos(a),uy=Math.sin(a),vx=-uy,vy=ux,m=wid/2+2;
+const x0=Math.floor(Math.min(bx,bx+ux*len)-m),x1=Math.ceil(Math.max(bx,bx+ux*len)+m),y0=Math.floor(Math.min(by,by+uy*len)-m),y1=Math.ceil(Math.max(by,by+uy*len)+m);
+for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+const px=x+.5-bx,py=y+.5-by,u=(px*ux+py*uy)/len,v=px*vx+py*vy;
+if(u<0||u>1)continue;
+const h=u<.6?.34+.66*Math.sin(u/.6*Math.PI/2):Math.pow(1-Math.pow((u-.6)/.4,2.6),.55);
+const hw=wid/2*h,e=hw-Math.abs(v);if(e<0)continue;
+let c;if(e<1)c=K.pe;else{c=(Math.floor(v*.9+100)&1)?K.pa:K.pb;if(u<.28)c=mix(c,K.ps,(.28-u)/.28*.55)}
+if(dn>0)c=mix(c,K.ps,dn*.28);
+if(u>.95&&Math.abs(v)>hw*.55&&((x*7+y*13)%5==0))c=K.dk;
+put(b,x,y,c)}}
+function head(b,cx,cy,gone){
+for(const a of gone)for(const s of[-.3,.3]){const px=Math.round(cx+Math.cos(a+s)*(RC+1.5)),py=Math.round(cy+Math.sin(a+s)*(RC+1.5));
+for(let i=-1;i<=1;i++)for(let j=0;j<2;j++)put(b,px+i,py+j,((i+j)&1)?K.pa:K.dk)}
+for(let dy=-RC-1;dy<=RC+1;dy++)for(let dx=-RC-1;dx<=RC+1;dx++){
+const f=q=>Math.pow(Math.abs(dx),2.6)+Math.pow(Math.abs(dy),2.6)<=Math.pow(q,2.6);
+if(!f(RC+.4))continue;
+let c;if(!f(RC-1))c=K.co;else{c=K.c1;if(dx+dy<-5)c=K.c2;else if(dx+dy>6)c=K.c3;if(((dx+3*dy+50)%5==0)&&dx<4&&dy>-6)c=K.c4}
+put(b,cx+dx,cy+dy,c)}}
+function leaf(b,bx,by,tx,ty,wm){
+const dx=tx-bx,dy=ty-by,L=Math.hypot(dx,dy),ux=dx/L,uy=dy/L,vx=-uy,vy=ux;
+for(let y=Math.floor(Math.min(by,ty)-wm);y<=Math.ceil(Math.max(by,ty)+wm);y++)for(let x=Math.floor(Math.min(bx,tx)-wm);x<=Math.ceil(Math.max(bx,tx)+wm);x++){
+const px=x+.5-bx,py=y+.5-by,u=(px*ux+py*uy)/L,v=px*vx+py*vy;
+if(u<0||u>1)continue;
+const w=wm/2*Math.pow(Math.sin(Math.PI*Math.pow(u,.8)),.85),a=Math.abs(v);
+if(a>w)continue;
+put(b,x,y,w-a<.9?K.ld:a<.6?K.lv:v<0?K.ll:K.lm)}}
+const FONT={A:"01110/10001/10001/11111/10001/10001/10001",E:"11111/10000/10000/11110/10000/10000/11111",I:"01110/00100/00100/00100/00100/00100/01110",K:"10001/10010/10100/11000/10100/10010/10001",L:"10000/10000/10000/10000/10000/10000/11111",M:"10001/11011/10101/10101/10001/10001/10001",N:"10001/11001/10101/10011/10001/10001/10001",O:"01110/10001/10001/10001/10001/10001/01110",S:"01111/10000/10000/01110/00001/00001/11110",T:"11111/00100/00100/00100/00100/00100/00100",V:"10001/10001/10001/10001/10001/01010/00100",Y:"10001/10001/01010/00100/00100/00100/00100"};
+function text(b,s,y,sc,c,sh){const x0=Math.round((GW-(s.length*6*sc-sc))/2);
+for(const[o,col]of[[1,sh],[0,c]])for(let n=0;n<s.length;n++){const g=FONT[s[n]];if(!g)continue;
+g.split('/').forEach((row,j)=>{for(let i=0;i<5;i++)if(row[i]=='1')for(let a=0;a<sc;a++)for(let q=0;q<sc;q++)put(b,x0+n*6*sc+i*sc+a+o,y+j*sc+q+o,col)})}}
+const HB={5:["01010","11111","11111","01110","00100"],7:["0110110","1111111","1111111","0111110","0011100","0001000"]};
+function heart(b,x,y,sz,c,a){x=Math.round(x);y=Math.round(y);
+HB[sz].forEach((row,j)=>{for(let i=0;i<sz;i++)if(row[i]=='1')put(b,x+i-(sz>>1),y+j,c,a)});put(b,x-(sz>>1)+1,y+1,K.hl,a)}
+let S;
+function reset(){S={t:S?S.t:0,phase:'ready',n:0,wait:0,since:0,fall:[],hearts:[],text:'',textAge:0,kind:1,endT:0}}
+const hx=()=>CX+Math.sin(S.t*.035)*.7;
+function pluck(){
+const a=ang(ORDER[S.n]),dx=Math.cos(a),dy=Math.sin(a),R=Math.random;
+S.fall.push({x:hx()+dx*PL/2,y:CY+dy*PL/2,vx:dx*.9+(R()-.5)*.5,vy:dy*.9-1.1+(R()-.5)*.3,rot:a,spin:(R()<.5?-1:1)*(.03+R()*.04),ph:R()*6,age:0,ps:R()*6});
+S.kind=S.n%2==0?1:0;S.text=S.kind?'LOVES ME':'LOVES ME NOT';S.textAge=0;S.n++;S.wait=PE;S.since=0}
+function spawn(burst){const R=Math.random;
+S.hearts.push({x:CX+(R()-.5)*20,y:CY+(R()-.5)*12,vx:(R()-.5)*(burst?1.6:.5),vy:-(.5+R()*(burst?1.1:.7)),ph:R()*6,age:0,life:90+R()*50,sz:R()<.6?5:7,c:K.hc[R()*3|0]})}
+function endPhase(){S.phase='end';S.text=FINAL;S.textAge=0;S.endT=0;for(let i=0;i<16;i++)spawn(1)}
+function update(){
+S.t++;
+for(const f of S.fall){f.age++;f.vy=Math.min(f.vy+.11,2.2);f.vx*=.985;f.x+=f.vx+Math.sin(f.age*.17+f.ph)*.45;f.y+=f.vy;f.rot+=f.spin;f.ps+=.2}
+S.fall=S.fall.filter(f=>f.y<GH+30&&f.age<200);
+for(const h of S.hearts){h.age++;h.x+=h.vx+Math.sin(h.age*.12+h.ph)*.15;h.y+=h.vy}
+S.hearts=S.hearts.filter(h=>h.age<h.life);
+if(S.phase==='ready')return;
+S.textAge++;
+if(S.phase==='play'){if(S.n<N){if(--S.wait<=0)pluck()}else if(++S.since>=END_D)endPhase()}
+else{S.endT++;if(S.endT%4==0)spawn(0)}}
+function tc(){if(S.textAge<5)return[K.wh,K.whs];
+if(S.phase==='end')return((S.endT/10)|0)%2?[K.pk2,K.pks2]:[K.pk,K.pks];
+return S.kind?[K.pk,K.pks]:[K.bl,K.bls]}
+const cv=document.getElementById('c'),mctx=cv.getContext('2d');
+function fit(){const s=Math.max(1,Math.round(cv.getBoundingClientRect().width*(window.devicePixelRatio||1)/GW));cv.width=GW*s;cv.height=GH*s;mctx.imageSmoothingEnabled=false}
+function render(){
+F.set(BG);
+const x0=hx(),cx=Math.round(x0),cy=CY;
+extras(F,S.t);
+for(let y=cy+4;y<=191;y++){const x=Math.round(sx(y,x0));put(F,x-1,y,K.sl);put(F,x,y,K.sm);put(F,x+1,y,K.sd)}
+leaf(F,sx(160,x0),160,72,144,9);leaf(F,sx(176,x0),176,116,161,8);
+const gone=ORDER.slice(0,S.n);
+for(let i=0;i<N;i++)if(!gone.includes(i)){const a=ang(i);petal(F,x0,cy,a,PL,PW,Math.max(0,Math.sin(a)))}
+head(F,cx,cy,gone.map(ang));
+for(const f of S.fall){const w=Math.abs(Math.cos(f.ps)),L=PL*(.88+.12*w),W=PW*(.2+.8*w);petal(F,f.x-Math.cos(f.rot)*L/2,f.y-Math.sin(f.rot)*L/2,f.rot,L,W,0)}
+for(const h of S.hearts)heart(F,h.x,h.y,h.sz,h.c,Math.max(0,Math.min(1,h.age/8,(h.life-h.age)/25)));
+if(S.text){const[c,sh]=tc();S.phase==='end'?text(F,S.text,15,1,c,sh):text(F,S.text,11,2,c,sh)}
+octx.putImageData(img,0,0);
+mctx.drawImage(off,0,0,cv.width,cv.height)}
+let last=0;
+function loop(ts){if(ts-last>=33){last=ts;update();render()}requestAnimationFrame(loop)}
+document.getElementById('start').addEventListener('click',()=>{if(S.phase==='ready'){S.phase='play';S.wait=FIRST}});
+document.getElementById('restart').addEventListener('click',()=>{reset();S.phase='play';S.wait=FIRST});
+window.addEventListener('resize',fit);
+reset();fit();requestAnimationFrame(loop);
+</script></body></html>
